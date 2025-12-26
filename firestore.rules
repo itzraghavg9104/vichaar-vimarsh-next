@@ -1,0 +1,62 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isAdmin() {
+      return isAuthenticated() && 
+        (request.auth.token.email == 'graghav139@gmail.com' || 
+         request.auth.token.email == 'vichaar.vimarsh9104@gmail.com');
+    }
+    
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Users collection
+    match /users/{userId} {
+      allow read: if true;
+      allow create: if isAuthenticated() && request.auth.uid == userId;
+      allow update: if isOwner(userId) || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // Posts collection
+    match /posts/{postId} {
+      allow read: if true;
+      // Only admins can create/update/delete posts
+      allow write: if isAdmin();
+      
+      // Allow updating view count and likes? 
+      // Ideally likes should be a subcollection or separate document to avoid write contention
+      // But for simple fields:
+      allow update: if isAuthenticated() && 
+                   (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['views', 'likes', 'reactions']));
+    }
+
+    // Comments collection
+    match /comments/{commentId} {
+      allow read: if true;
+      allow create: if isAuthenticated();
+      allow update, delete: if isAuthenticated() && 
+                           (resource.data.userId == request.auth.uid || isAdmin());
+    }
+
+    // Newsletter Subscribers
+    match /subscribers/{subscriberId} {
+      allow read: if isAdmin();
+      allow create: if true; // Anyone can subscribe
+      allow delete: if isAdmin();
+    }
+    
+    // Contacts/Messages
+    match /messages/{messageId} {
+      allow read: if isAdmin();
+      allow create: if true; // Anyone can send a message
+      allow delete: if isAdmin();
+    }
+  }
+}
